@@ -35,11 +35,13 @@ const Shorten = () => {
   }, [fetchUserLinks]);
 
   const generate = async () => {
-    if (!url || !shorturl) {
+    if (!url.trim() || !shorturl.trim()) {
       alert("Please fill in both fields.");
       return;
     }
 
+    // Do not keep showing a previous link while a new request is running.
+    setGenerated("");
     setLoading(true);
     try {
       const myHeaders = new Headers();
@@ -60,13 +62,16 @@ const Shorten = () => {
       const response = await fetch("/api/generate", requestOptions);
       const result = await response.json();
 
-      if (result.success) {
-        setGenerated(`${process.env.NEXT_PUBLIC_HOST}/${shorturl}`);
+      if (response.ok && result.success && result.shorturl) {
+        // Use the actual current deployment hostname, including Vercel previews.
+        // Never rely on an undefined NEXT_PUBLIC_HOST environment variable.
+        const absoluteUrl = new URL(`/${encodeURIComponent(result.shorturl)}`, window.location.origin).href;
+        setGenerated(absoluteUrl);
         setUrl("");
         setshorturl("");
         fetchUserLinks(); // Refresh the list
       } else {
-        alert(result.message);
+        alert(result.message || "Unable to create your short link.");
       }
     } catch (error) {
       console.error(error);
@@ -76,9 +81,13 @@ const Shorten = () => {
     }
   };
 
-  const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text);
-    alert("Copied to clipboard!");
+  const copyToClipboard = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      alert("Copied to clipboard!");
+    } catch {
+      alert("Copy failed. Please select and copy the link manually.");
+    }
   };
 
   return (
@@ -180,7 +189,7 @@ const Shorten = () => {
                     </thead>
                     <tbody className="divide-y divide-purple-50">
                       {userLinks.map((item, idx) => {
-                        const fullShortUrl = `${process.env.NEXT_PUBLIC_HOST}/${item.shorturl}`;
+                        const fullShortUrl = typeof window !== "undefined" ? `${window.location.origin}/${encodeURIComponent(item.shorturl)}` : `/${item.shorturl}`;
                         return (
                           <tr key={idx} className="hover:bg-purple-25/50 transition-colors group">
                             <td className="px-6 py-4">
