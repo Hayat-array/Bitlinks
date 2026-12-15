@@ -9,6 +9,7 @@ const Shorten = () => {
   const { currentUser } = useAuth();
   const [url, setUrl] = useState("");
   const [shorturl, setshorturl] = useState("");
+  const [siteOrigin, setSiteOrigin] = useState("");
   const [generated, setGenerated] = useState("");
   const [loading, setLoading] = useState(false);
   const [userLinks, setUserLinks] = useState([]);
@@ -34,6 +35,15 @@ const Shorten = () => {
   useEffect(() => {
     fetchUserLinks();
   }, [fetchUserLinks]);
+
+  // Read the actual domain after hydration; no hardcoded Vercel hostname.
+  useEffect(() => {
+    setSiteOrigin(window.location.origin);
+  }, []);
+
+  const previewLink = siteOrigin && shorturl.trim()
+    ? buildShortLink(siteOrigin, shorturl)
+    : null;
 
   const generate = async () => {
     if (!url.trim() || !shorturl.trim()) {
@@ -130,8 +140,18 @@ const Shorten = () => {
                     className="w-full pl-8 pr-5 py-3 rounded-2xl bg-purple-50 border-2 border-transparent focus:border-purple-500 focus:bg-white focus:outline-none transition-all placeholder-gray-400"
                     value={shorturl}
                     onChange={(e) => setshorturl(e.target.value)}
+                    aria-describedby="short-link-preview"
                   />
                 </div>
+                <p id="short-link-preview" className="text-xs text-purple-700 break-all mt-2" aria-live="polite">
+                  {previewLink
+                    ? `Your link will be: ${previewLink}`
+                    : shorturl.trim()
+                      ? "Use 3–64 letters, numbers, dashes or underscores (not a reserved page name)."
+                      : siteOrigin
+                        ? `Current domain: ${siteOrigin}/ — enter a custom name above.`
+                        : "Enter a custom name to preview your short link."}
+                </p>
               </div>
             </div>
 
