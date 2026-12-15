@@ -20,7 +20,7 @@ test("does not generate undefined or malformed short links", () => {
 });
 
 test("rejects reserved or invalid short paths", () => {
-  for (const slug of ["api", "shorten", "About", "a/b", "bad space", "..", ""]) {
+  for (const slug of ["api", "shorten", "About", "undefined", "a/b", "bad space", "..", ""]) {
     assert.equal(normalizeSlug(slug), null, slug);
   }
   assert.equal(normalizeSlug("stry"), "stry");
