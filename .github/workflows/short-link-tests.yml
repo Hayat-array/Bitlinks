@@ -18,3 +18,10 @@ jobs:
           node-version: '20'
       - name: Verify link generation
         run: node --test tests/*.test.mjs
+      - name: Install project dependencies from lockfile
+        run: npm ci
+      - name: Validate Next.js build (no deploy)
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017/ci_placeholder
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: npm run build
