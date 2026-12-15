@@ -3,11 +3,13 @@
 import Link from 'next/link';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { buildShortLink } from '@/lib/short-links.mjs';
 
 const Shorten = () => {
   const { currentUser } = useAuth();
   const [url, setUrl] = useState("");
   const [shorturl, setshorturl] = useState("");
+  const [siteOrigin, setSiteOrigin] = useState("");
   const [generated, setGenerated] = useState("");
   const [loading, setLoading] = useState(false);
   const [userLinks, setUserLinks] = useState([]);
@@ -34,12 +36,23 @@ const Shorten = () => {
     fetchUserLinks();
   }, [fetchUserLinks]);
 
+  // Read the actual domain after hydration; no hardcoded Vercel hostname.
+  useEffect(() => {
+    setSiteOrigin(window.location.origin);
+  }, []);
+
+  const previewLink = siteOrigin && shorturl.trim()
+    ? buildShortLink(siteOrigin, shorturl)
+    : null;
+
   const generate = async () => {
-    if (!url || !shorturl) {
+    if (!url.trim() || !shorturl.trim()) {
       alert("Please fill in both fields.");
       return;
     }
 
+    // Do not keep showing a previous link while a new request is running.
+    setGenerated("");
     setLoading(true);
     try {
       const myHeaders = new Headers();
@@ -60,13 +73,17 @@ const Shorten = () => {
       const response = await fetch("/api/generate", requestOptions);
       const result = await response.json();
 
-      if (result.success) {
-        setGenerated(`${process.env.NEXT_PUBLIC_HOST}/${shorturl}`);
+      if (response.ok && result.success && result.shorturl) {
+        // Use the actual current deployment hostname, including Vercel previews.
+        // Never rely on an undefined NEXT_PUBLIC_HOST environment variable.
+        const absoluteUrl = buildShortLink(window.location.origin, result.shorturl);
+        if (!absoluteUrl) throw new Error("Invalid short URL returned by server");
+        setGenerated(absoluteUrl);
         setUrl("");
         setshorturl("");
         fetchUserLinks(); // Refresh the list
       } else {
-        alert(result.message);
+        alert(result.message || "Unable to create your short link.");
       }
     } catch (error) {
       console.error(error);
@@ -76,9 +93,13 @@ const Shorten = () => {
     }
   };
 
-  const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text);
-    alert("Copied to clipboard!");
+  const copyToClipboard = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      alert("Copied to clipboard!");
+    } catch {
+      alert("Copy failed. Please select and copy the link manually.");
+    }
   };
 
   return (
@@ -119,8 +140,18 @@ const Shorten = () => {
                     className="w-full pl-8 pr-5 py-3 rounded-2xl bg-purple-50 border-2 border-transparent focus:border-purple-500 focus:bg-white focus:outline-none transition-all placeholder-gray-400"
                     value={shorturl}
                     onChange={(e) => setshorturl(e.target.value)}
+                    aria-describedby="short-link-preview"
                   />
                 </div>
+                <p id="short-link-preview" className="text-xs text-purple-700 break-all mt-2" aria-live="polite">
+                  {previewLink
+                    ? `Your link will be: ${previewLink}`
+                    : shorturl.trim()
+                      ? "Use 3–64 letters, numbers, dashes or underscores (not a reserved page name)."
+                      : siteOrigin
+                        ? `Current domain: ${siteOrigin}/ — enter a custom name above.`
+                        : "Enter a custom name to preview your short link."}
+                </p>
               </div>
             </div>
 
@@ -180,7 +211,7 @@ const Shorten = () => {
                     </thead>
                     <tbody className="divide-y divide-purple-50">
                       {userLinks.map((item, idx) => {
-                        const fullShortUrl = `${process.env.NEXT_PUBLIC_HOST}/${item.shorturl}`;
+                        const fullShortUrl = typeof window !== "undefined" ? (buildShortLink(window.location.origin, item.shorturl) || `/${item.shorturl}`) : `/${item.shorturl}`;
                         return (
                           <tr key={idx} className="hover:bg-purple-25/50 transition-colors group">
                             <td className="px-6 py-4">
