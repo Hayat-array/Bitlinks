@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { buildShortLink } from '@/lib/short-links.mjs';
 
 const Shorten = () => {
   const { currentUser } = useAuth();
@@ -65,7 +66,8 @@ const Shorten = () => {
       if (response.ok && result.success && result.shorturl) {
         // Use the actual current deployment hostname, including Vercel previews.
         // Never rely on an undefined NEXT_PUBLIC_HOST environment variable.
-        const absoluteUrl = new URL(`/${encodeURIComponent(result.shorturl)}`, window.location.origin).href;
+        const absoluteUrl = buildShortLink(window.location.origin, result.shorturl);
+        if (!absoluteUrl) throw new Error("Invalid short URL returned by server");
         setGenerated(absoluteUrl);
         setUrl("");
         setshorturl("");
@@ -189,7 +191,7 @@ const Shorten = () => {
                     </thead>
                     <tbody className="divide-y divide-purple-50">
                       {userLinks.map((item, idx) => {
-                        const fullShortUrl = typeof window !== "undefined" ? `${window.location.origin}/${encodeURIComponent(item.shorturl)}` : `/${item.shorturl}`;
+                        const fullShortUrl = typeof window !== "undefined" ? (buildShortLink(window.location.origin, item.shorturl) || `/${item.shorturl}`) : `/${item.shorturl}`;
                         return (
                           <tr key={idx} className="hover:bg-purple-25/50 transition-colors group">
                             <td className="px-6 py-4">
