@@ -1,14 +1,20 @@
 import clientPromise from "@/lib/mongodb";
 import { NextResponse } from "next/server";
+import { normalizeDestination, normalizeSlug } from "@/lib/short-links.mjs";
 
 // POST /api/generate — create a new short URL (tied to logged-in user)
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { url, shorturl, userEmail } = body;
+    const { userEmail } = body;
+    const url = normalizeDestination(body.url);
+    const shorturl = normalizeSlug(body.shorturl);
 
     if (!url || !shorturl) {
-      return NextResponse.json({ success: false, message: "URL and short URL are required." });
+      return NextResponse.json(
+        { success: false, message: "Enter a valid http(s) URL and a 3–64 character back-half (letters, numbers, - or _). Reserved routes cannot be used." },
+        { status: 400 }
+      );
     }
 
     const client = await clientPromise;
@@ -18,7 +24,7 @@ export async function POST(request) {
     // Check if the short URL is already taken
     const existing = await collection.findOne({ shorturl });
     if (existing) {
-      return NextResponse.json({ success: false, error: true, message: "Short URL already exists! Choose another." });
+      return NextResponse.json({ success: false, error: true, message: "Short URL already exists! Choose another." }, { status: 409 });
     }
 
     await collection.insertOne({
@@ -28,9 +34,10 @@ export async function POST(request) {
       createdAt: new Date(),
     });
 
-    return NextResponse.json({ success: true, error: false, message: "URL Generated Successfully!" });
+    return NextResponse.json({ success: true, error: false, shorturl, message: "URL Generated Successfully!" }, { status: 201 });
   } catch (err) {
-    return NextResponse.json({ success: false, error: true, message: err.message }, { status: 500 });
+    console.error("Short URL creation failed", err);
+    return NextResponse.json({ success: false, error: true, message: "Unable to save the link. Please try again." }, { status: 500 });
   }
 }
 
